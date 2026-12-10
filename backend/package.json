@@ -1,0 +1,56 @@
+{
+  "name": "bakery-backend",
+  "version": "1.0.0",
+  "description": "Bakery Management System - API",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsc -p tsconfig.build.json && node dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/db/migrate.js",
+    "db:seed": "node dist/db/seed.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand test/unit",
+    "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand test/e2e",
+    "db:backup": "node dist/db/backup.js backup",
+    "db:restore": "node dist/db/backup.js restore",
+    "db:verify": "node dist/db/backup.js verify",
+    "smoke": "node scripts/smoke-test.mjs",
+    "owner:reset-password": "node dist/db/reset-owner.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/static": "^10.1.12",
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/platform-fastify": "^11.2.12",
+    "argon2": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@nestjs/testing": "^11.2.12",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}

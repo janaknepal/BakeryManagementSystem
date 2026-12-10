@@ -1,0 +1,10 @@
+# Root-level safety net (backend/ and frontend/ have their own rules)
+node_modules/
+.env
+.env.*
+!.env.example
+.data/
+backups/
+*.dump
+*.tar.gz
+.dist/
