@@ -55,7 +55,7 @@ describe('Sales and billing', () => {
   });
 
   it('split payment card + cash', async () => {
-    const r = await sell({ items: [{ productItemId: BREAD, quantity: 1 }], payments: [{ method: 'CARD', amount: 5000 }, { method: 'CASH', amount: 5000 }] });
+    const r = await sell({ items: [{ productItemId: BREAD, quantity: 1 }], payments: [{ method: 'CARD', amount: 5000, reference: 'APPR-55' }, { method: 'CASH', amount: 5000 }] });
     expect(r.body.payments.map((p: { amount: number }) => p.amount)).toEqual([5000, 3000]);
     expect(r.body.changeDue).toBe(2000);
   });

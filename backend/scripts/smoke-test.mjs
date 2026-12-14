@@ -309,7 +309,7 @@ await step('retry after a dropped connection does not double-charge (idempotent 
 });
 await step('card payment cannot exceed the total; exact card sale succeeds', async () => {
   const total = ctx.sale1.grandTotal / 2;
-  const over = await api('POST', '/sales', { token: ctx.cashier, body: { outletId: ctx.branch, items: [{ productItemId: ctx.product, quantity: 1 }], payments: [{ method: 'CARD', amount: total + 1 }] } });
+  const over = await api('POST', '/sales', { token: ctx.cashier, body: { outletId: ctx.branch, items: [{ productItemId: ctx.product, quantity: 1 }], payments: [{ method: 'CARD', amount: total + 1, reference: 'APPROVAL-0' }] } });
   expectStatus(over, 400, 'card over total');
   const ok = await api('POST', '/sales', { token: ctx.cashier, body: { outletId: ctx.branch, items: [{ productItemId: ctx.product, quantity: 1 }], payments: [{ method: 'CARD', amount: total, reference: 'APPROVAL-1' }] } });
   expectStatus(ok, 201, 'card sale');

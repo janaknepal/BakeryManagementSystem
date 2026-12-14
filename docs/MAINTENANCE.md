@@ -57,6 +57,17 @@ blindly.
 4. History tables are protected by triggers (`0001_integrity_triggers.sql`). A new history table needs its own trigger.
 5. `npm test` (applies all migrations to a fresh database) → deploy → `npm run db:migrate`.
 
+## Development accounts (local only)
+
+With `AUTH_DEV_PLAINTEXT=true` in `backend/.env` (never in production):
+
+- `npm run build && npm run dev:accounts` applies migrations, creates `owner` and `cashier` if they are
+  missing, and resets their passwords to `owner` / `cashier`. It never deletes data or duplicates users.
+- A normal start only creates missing accounts; it never undoes a password someone changed.
+- When you switch back to normal mode, the plain-text passwords stop working. The server logs how
+  many accounts are affected. Reset them in *Settings & security → Staff* or with
+  `npm run owner:reset-password`.
+
 ## Troubleshooting
 
 | Symptom | Likely cause / fix |

@@ -11,17 +11,18 @@ import { and, eq, isNull, or } from 'drizzle-orm';
 import { loadDotEnv } from '../load-env';
 import { connectDatabase, type Database } from './client';
 import { sessions, users } from './schema';
-import { hashSecret } from '../common/crypto';
+import { Passwords, passwordsFor } from '../common/passwords';
+import { loadConfig } from '../config';
 import { audit } from '../common/audit';
 
 export const strongEnough = (p: string) => p.length >= 10 && /[A-Za-z]/.test(p) && /\d/.test(p);
 
-export async function resetOwnerPassword(db: Database, identifier: string, password: string) {
+export async function resetOwnerPassword(db: Database, identifier: string, password: string, passwords = new Passwords()) {
   if (!strongEnough(password)) throw new Error('Password must be at least 10 characters with letters and numbers.');
   const id = identifier.trim();
   const [u] = await db.select().from(users).where(or(eq(users.employeeId, id.toUpperCase()), eq(users.username, id.toLowerCase())));
   if (!u || u.role !== 'OWNER') throw new Error(`No owner account "${identifier}".`);
-  const passwordHash = await hashSecret(password);
+  const passwordHash = await passwords.encode(password);
   await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash, failedLoginCount: 0, lockedUntil: null, isActive: true, updatedAt: new Date() }).where(eq(users.id, u.id));
     await tx.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, u.id), isNull(sessions.revokedAt)));
@@ -37,9 +38,10 @@ async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
   const generated = !process.env.NEW_PASSWORD;
   const password = process.env.NEW_PASSWORD || `Bk-${randomBytes(9).toString('base64url')}7`;
-  const handle = await connectDatabase(process.env.DATABASE_URL);
+  const config = loadConfig();
+  const handle = await connectDatabase(config.databaseUrl, { ssl: config.databaseSsl });
   try {
-    await resetOwnerPassword(handle.db, username, password);
+    await resetOwnerPassword(handle.db, username, password, passwordsFor(config));
   } finally {
     await handle.close();
   }

@@ -4,7 +4,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { date, dateTime, int, money, plural, qty, titleCase, todayISO } from '../lib/format';
 import { useOutletScope } from '../lib/hooks';
-import type { DailyReport, OutletReport } from '../lib/types';
+import type { DailyReport, OutletReport, SalesBreakdown } from '../lib/types';
+import { methodLabel } from '../lib/payments';
 import { Button, Card, ErrorBox, PageHeader, Spinner, StatCard } from '../components/ui';
 
 export function ReportsPage() {
@@ -92,6 +93,69 @@ export function ReportsPage() {
           )}
         </div>
       )}
+      <BreakdownSection scope={scope} />
+    </div>
+  );
+}
+
+function daysAgoISO(n: number) {
+  const d = new Date(Date.now() - n * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Product-, cashier-, outlet- and payment-method-wise sales for a date range (completed bills only). */
+function BreakdownSection({ scope }: { scope?: string }) {
+  const [from, setFrom] = useState(daysAgoISO(6));
+  const [to, setTo] = useState(todayISO());
+  const badRange = from > to;
+  const q = useQuery({
+    queryKey: ['report', 'breakdown', from, to, scope],
+    queryFn: () => api.get<SalesBreakdown>('/reports/sales-breakdown', { from, to, outletId: scope }),
+    enabled: !badRange,
+  });
+  const b = q.data;
+  return (
+    <Card
+      title={
+        <div className="toolbar">
+          <span>Sales breakdown</span>
+          <input className="input" type="date" aria-label="From date" value={from} max={to} onChange={(e) => setFrom(e.target.value || from)} style={{ width: 'auto' }} />
+          <span className="subtle">to</span>
+          <input className="input" type="date" aria-label="To date" value={to} max={todayISO()} onChange={(e) => setTo(e.target.value || to)} style={{ width: 'auto' }} />
+        </div>
+      }
+    >
+      {badRange && <div className="alert alert-warning">The start date is after the end date.</div>}
+      {q.isLoading && <Spinner />}
+      {q.error && <ErrorBox error={q.error} retry={() => q.refetch()} />}
+      {b && (
+        <div className="stack">
+          <div className="subtle">
+            {date(b.from)} – {date(b.to)} · {plural(b.totals.bills, 'bill')} · net {money(b.totals.netSales)}
+            {b.totals.voidedCount ? ` · ${plural(b.totals.voidedCount, 'voided bill')} excluded` : ''}
+          </div>
+          <div className="grid-2">
+            <BreakdownTable title="By product" head={['Product', 'Qty', 'Net sales']} rows={b.byProduct.map((p) => [<>{p.name} <span className="subtle mono">{p.sku}</span></>, int(p.quantity), money(p.netSales)])} />
+            <BreakdownTable title="By cashier" head={['Staff', 'Bills', 'Net sales']} rows={b.byCashier.map((c) => [<>{c.fullName} <span className="subtle mono">{c.employeeId}</span></>, int(c.bills), money(c.netSales)])} />
+            <BreakdownTable title="By outlet" head={['Outlet', 'Bills', 'Net sales']} rows={b.byOutlet.map((o) => [o.name, int(o.bills), money(o.netSales)])} />
+            <BreakdownTable title="By payment method" head={['Method', 'Payments', 'Amount']} rows={b.byMethod.map((m) => [methodLabel(m.method), int(m.payments), money(m.amount)])} />
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function BreakdownTable({ title, head, rows }: { title: string; head: [string, string, string]; rows: [React.ReactNode, string, string][] }) {
+  return (
+    <div>
+      <div className="subtle" style={{ fontWeight: 600, marginBottom: 4 }}>{title}</div>
+      {rows.length ? (
+        <table className="table table-compact">
+          <thead><tr><th>{head[0]}</th><th className="num">{head[1]}</th><th className="num">{head[2]}</th></tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}><td>{r[0]}</td><td className="num">{r[1]}</td><td className="num">{r[2]}</td></tr>)}</tbody>
+        </table>
+      ) : <div className="muted">No sales in this range</div>}
     </div>
   );
 }
@@ -100,7 +164,7 @@ function OutletSection({ o }: { o: OutletReport }) {
   return (
     <Card title={o.outlet.name}>
       <div className="grid-3">
-        <MiniTable title="Payments by method" rows={Object.entries(o.payments.byMethod).map(([k, v]) => [titleCase(k), money(v)])} />
+        <MiniTable title="Payments by method" rows={Object.entries(o.payments.byMethod).map(([k, v]) => [methodLabel(k), money(v)])} />
         <MiniTable title="Best sellers" rows={o.topProducts.slice(0, 8).map((p) => [p.name, `${int(p.quantity)} · ${money(p.revenue)}`])} />
         <MiniTable title="Expenses" rows={o.expenses.byCategory.map((e) => [titleCase(e.category), money(e.amount)])} />
         <MiniTable title="Production" rows={o.production.map((p) => [p.name, `${int(p.quantity)} units`])} />

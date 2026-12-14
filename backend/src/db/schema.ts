@@ -67,7 +67,8 @@ export const transferStatus = pgEnum('transfer_status', [
   'CANCELLED',
 ]);
 export const saleStatus = pgEnum('sale_status', ['COMPLETED', 'VOIDED']);
-export const paymentMethod = pgEnum('payment_method', ['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER']);
+// Order matters only for display; new values are appended in migrations (ALTER TYPE ... ADD VALUE).
+export const paymentMethod = pgEnum('payment_method', ['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER', 'ESEWA', 'KHALTI']);
 export const orderStatus = pgEnum('order_status', [
   'PLACED',
   'IN_PRODUCTION',
@@ -216,6 +217,8 @@ export const products = pgTable(
     sellingPrice: integer('selling_price').notNull(),
     taxRateBp: integer('tax_rate_bp').notNull().default(0),
     barcode: varchar('barcode', { length: 64 }),
+    /** Optional product photo: an https:// URL or a site-relative path. */
+    imageUrl: varchar('image_url', { length: 500 }),
     shelfLifeHours: integer('shelf_life_hours'),
   },
   (t) => [

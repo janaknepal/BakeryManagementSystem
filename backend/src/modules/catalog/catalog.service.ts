@@ -14,6 +14,7 @@ export interface ProductInput {
   sellingPrice: number;
   taxRateBp: number;
   barcode?: string;
+  imageUrl?: string | null;
   shelfLifeHours?: number;
   isActive?: boolean;
 }
@@ -38,6 +39,7 @@ const productColumns = {
   sellingPrice: products.sellingPrice,
   taxRateBp: products.taxRateBp,
   barcode: products.barcode,
+  imageUrl: products.imageUrl,
   shelfLifeHours: products.shelfLifeHours,
   updatedAt: items.updatedAt,
 };
@@ -116,6 +118,7 @@ export class CatalogService {
         sellingPrice: input.sellingPrice,
         taxRateBp: input.taxRateBp,
         barcode: input.barcode ?? null,
+        imageUrl: input.imageUrl ?? null,
         shelfLifeHours: input.shelfLifeHours ?? null,
       });
       await audit(tx, actor, { action: 'PRODUCT_CREATED', entityType: 'product', entityId: item.id, after: input });
@@ -136,6 +139,7 @@ export class CatalogService {
         sellingPrice: input.sellingPrice,
         taxRateBp: input.taxRateBp,
         barcode: input.barcode,
+        imageUrl: input.imageUrl,
         shelfLifeHours: input.shelfLifeHours,
       };
       if (Object.values(productPatch).some((v) => v !== undefined)) {

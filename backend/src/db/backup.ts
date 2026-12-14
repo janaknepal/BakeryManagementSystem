@@ -47,7 +47,8 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv) {
 }
 
 export async function verify(url: string) {
-  const handle = await connectDatabase(url);
+  const ssl = process.env.DATABASE_SSL as 'disable' | 'require' | 'verify' | undefined;
+  const handle = await connectDatabase(url, { ssl });
   try {
     const counts: Record<string, number> = {};
     for (const t of KEY_TABLES) {

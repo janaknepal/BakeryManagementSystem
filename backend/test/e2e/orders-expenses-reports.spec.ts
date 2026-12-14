@@ -79,9 +79,9 @@ describe('Customers, custom orders, expenses and daily reports', () => {
     });
 
     it('collects the balance (no overpayment) and delivers', async () => {
-      expect((await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: SO, method: 'CARD', amount: 100001 } })).status).toBe(400);
-      expect((await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: MAIN, method: 'CARD', amount: 100000 } })).status).toBe(403);
-      const p = await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: SO, method: 'CARD', amount: 100000 } });
+      expect((await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: SO, method: 'CARD', amount: 100001, reference: 'APPR-1' } })).status).toBe(400);
+      expect((await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: MAIN, method: 'CARD', amount: 100000, reference: 'APPR-2' } })).status).toBe(403);
+      const p = await h.api('POST', `/orders/${orderId}/payments`, { token: cashier, body: { outletId: SO, method: 'CARD', amount: 100000, reference: 'APPR-3' } });
       expect(p.body.balanceDue).toBe(0);
       const d = await h.api('POST', `/orders/${orderId}/deliver`, { token: cashier });
       expect(d.body.status).toBe('DELIVERED');
@@ -90,11 +90,11 @@ describe('Customers, custom orders, expenses and daily reports', () => {
     it('owner cancels with a partial refund (never more than paid)', async () => {
       const o = await h.api('POST', '/orders', {
         token: owner,
-        body: { outletId: MAIN, pickupOutletId: SO, customerId, title: 'Anniversary cake', dueAt: inTwoDays(), totalAmount: 90000, advance: { method: 'WALLET', amount: 30000 } },
+        body: { outletId: MAIN, pickupOutletId: SO, customerId, title: 'Anniversary cake', dueAt: inTwoDays(), totalAmount: 90000, advance: { method: 'WALLET', amount: 30000, reference: 'WAL-100' } },
       });
       expect((await h.api('POST', `/orders/${o.body.id}/cancel`, { token: cashier, body: { reason: 'Customer called' } })).status).toBe(403);
-      expect((await h.api('POST', `/orders/${o.body.id}/cancel`, { token: owner, body: { reason: 'x', refund: { method: 'WALLET', amount: 40000 } } })).status).toBe(400);
-      const c = await h.api('POST', `/orders/${o.body.id}/cancel`, { token: owner, body: { reason: 'Customer cancelled', refund: { method: 'WALLET', amount: 20000 } } });
+      expect((await h.api('POST', `/orders/${o.body.id}/cancel`, { token: owner, body: { reason: 'x', refund: { method: 'WALLET', amount: 40000, reference: 'WAL-101' } } })).status).toBe(400);
+      const c = await h.api('POST', `/orders/${o.body.id}/cancel`, { token: owner, body: { reason: 'Customer cancelled', refund: { method: 'WALLET', amount: 20000, reference: 'WAL-102' } } });
       expect(c.body).toMatchObject({ status: 'CANCELLED', paidAmount: 10000 });
     });
 
@@ -135,7 +135,7 @@ describe('Customers, custom orders, expenses and daily reports', () => {
       await h.api('POST', `/transfers/${t.body.id}/dispatch`, { token: owner });
       await h.api('POST', `/transfers/${t.body.id}/receive`, { token: cashier, body: {} });
       await h.api('POST', '/sales', { token: cashier, body: { outletId: SO, items: [{ productItemId: h.seed.products['COK-CHOCCHIP'], quantity: 4 }], payments: [{ method: 'CASH', amount: 12000 }] } }); // 12000
-      await h.api('POST', '/sales', { token: cashier, body: { outletId: SO, items: [{ productItemId: h.seed.products['COK-CHOCCHIP'], quantity: 1 }], payments: [{ method: 'WALLET', amount: 3000 }] } }); // 3000
+      await h.api('POST', '/sales', { token: cashier, body: { outletId: SO, items: [{ productItemId: h.seed.products['COK-CHOCCHIP'], quantity: 1 }], payments: [{ method: 'WALLET', amount: 3000, reference: 'WAL-103' }] } }); // 3000
       await h.api('POST', '/sales', { token: owner, body: { outletId: MAIN, items: [{ productItemId: h.seed.products['BRD-WHITE'], quantity: 3 }], payments: [{ method: 'CASH', amount: 24000 }] } }); // 24000
       const v = await h.api('POST', '/sales', { token: owner, body: { outletId: MAIN, items: [{ productItemId: h.seed.products['BRD-WHITE'], quantity: 1 }], payments: [{ method: 'CASH', amount: 8000 }] } });
       await h.api('POST', `/sales/${v.body.id}/void`, { token: owner, body: { reason: 'Test void' } });

@@ -50,7 +50,7 @@ describe('Authentication (Employee ID / username + password)', () => {
     });
 
     it('cashier can also sign in with username', async () => {
-      expect((await h.login('cashier1', CASHIER_PASSWORD)).status).toBe(200);
+      expect((await h.login('cashier', CASHIER_PASSWORD)).status).toBe(200);
     });
 
     it('wrong password, unknown user, inactive and password-less accounts all get the same message and no cookie', async () => {
@@ -205,7 +205,7 @@ describe('Authentication (Employee ID / username + password)', () => {
       ];
       for (const b of bodies) expect(JSON.stringify(b)).not.toMatch(/argon2|passwordHash|password_hash|failedLoginCount|tokenHash/);
       const list = (await h.api('GET', '/users', { token: owner })).body;
-      expect(list.find((u: { employeeId: string }) => u.employeeId === 'EMP002')).toMatchObject({ username: 'cashier1', role: 'CASHIER', hasPassword: true });
+      expect(list.find((u: { employeeId: string }) => u.employeeId === 'EMP002')).toMatchObject({ username: 'cashier', role: 'CASHIER', hasPassword: true });
     });
 
     it('the QR sign-in endpoints no longer exist', async () => {

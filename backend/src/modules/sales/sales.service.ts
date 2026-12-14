@@ -1,5 +1,6 @@
+import type { PaymentMethodValue } from '../../common/payment-methods';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, ilike, inArray, lt, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { CONFIG, type AppConfig } from '../../config';
 import { DB, type Database } from '../../db/client';
 import { customers, items, outlets, payments, products, saleItems, sales, users } from '../../db/schema';
@@ -148,7 +149,7 @@ export class SalesService {
     return this.get(actor, id);
   }
 
-  async list(actor: Actor, f: { outletId?: string; from?: Date; to?: Date; status?: 'COMPLETED' | 'VOIDED'; q?: string; limit: number; offset: number }) {
+  async list(actor: Actor, f: { outletId?: string; from?: Date; to?: Date; status?: 'COMPLETED' | 'VOIDED'; method?: PaymentMethodValue; q?: string; limit: number; offset: number }) {
     const scope = outletScope(actor, f.outletId);
     const conds: SQL[] = [];
     if (scope) conds.push(inArray(sales.outletId, scope));
@@ -156,6 +157,8 @@ export class SalesService {
     if (f.to) conds.push(lt(sales.createdAt, f.to));
     if (f.status) conds.push(eq(sales.status, f.status));
     if (f.q) conds.push(ilike(sales.billNo, `%${f.q}%`));
+    // Sales that received (at least part of) their payment by this method.
+    if (f.method) conds.push(sql`exists (select 1 from ${payments} where ${payments.saleId} = ${sales.id} and ${payments.method} = ${f.method} and ${payments.amount} > 0)`);
     return this.db
       .select({
         id: sales.id,
@@ -168,6 +171,7 @@ export class SalesService {
         taxTotal: sales.taxTotal,
         customerName: customers.fullName,
         cashier: users.fullName,
+        paymentMethods: sql<string | null>`(select string_agg(distinct ${payments.method}::text, ',') from ${payments} where ${payments.saleId} = ${sales.id} and ${payments.amount} > 0)`,
         createdAt: sales.createdAt,
       })
       .from(sales)

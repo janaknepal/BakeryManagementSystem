@@ -28,8 +28,9 @@ them. The owner sees both outlets and a consolidated daily report. Everyone sign
 cd backend
 npm install
 cp .env.example .env                 # uses embedded PGlite in ./.data/dev
+# for local testing with simple passwords, set AUTH_DEV_PLAINTEXT=true in .env (never in production)
 npm run build
-SEED_OWNER_PASSWORD='Choose-a-pass-1' SEED_CASHIER_PASSWORD='Choose-a-pass-2' npm run db:seed
+npm run dev:accounts                 # owner/owner and cashier/cashier (needs AUTH_DEV_PLAINTEXT=true)
 npm start                            # API on http://localhost:3000
 
 cd ../frontend
@@ -37,11 +38,18 @@ npm install
 npm run dev                          # http://localhost:5173 (proxies /api to :3000)
 ```
 
-- Owner: Employee ID `EMP001` (or username `owner`) with `SEED_OWNER_PASSWORD`.
-- Branch cashier: Employee ID `EMP002` (or username `cashier1`) with `SEED_CASHIER_PASSWORD`.
-- Passwords left out of the environment are generated and printed once by the seed.
+- **Development accounts** (only with `AUTH_DEV_PLAINTEXT=true`): username `owner`, password `owner`;
+  username `cashier`, password `cashier` (City Branch). Stored as plain text: local use only.
+  The server refuses to start with that setting when `NODE_ENV=production`.
+- **Normal mode** (default, and always in production): passwords are argon2id hashes. Create the
+  first accounts with `SEED_OWNER_PASSWORD=… SEED_CASHIER_PASSWORD=… npm run db:seed` (owner
+  `EMP001`/`owner`, cashier `EMP002`/`cashier`).
+- Any signed-in user can change their password (profile menu → Change password). The owner can
+  reset a cashier's password in Settings & security → Staff.
 
-Tests: `npm test` in `backend/` (141 end-to-end and unit tests) and in `frontend/` (22).
+Tests: `npm test` in `backend/` (158 end-to-end and unit tests) and in `frontend/` (24).
+
+**Hosting on Render:** see [DEPLOYMENT.md §10](docs/DEPLOYMENT.md#10-render) and [render.yaml](render.yaml).
 
 ## Status
 

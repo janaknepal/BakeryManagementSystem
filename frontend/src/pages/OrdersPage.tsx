@@ -10,7 +10,7 @@ import { DataTable } from '../components/DataTable';
 import { Modal, useToast } from '../components/overlays';
 import { CustomerPicker } from './CustomersPage';
 
-const METHOD_OPTIONS = ['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER'].map((m) => ({ value: m, label: titleCase(m) }));
+import { METHOD_OPTIONS, methodLabel, referenceError } from '../lib/payments';
 const FILTERS = { open: 'PLACED,IN_PRODUCTION,READY', ready: 'READY', done: 'DELIVERED,CANCELLED', all: '' } as const;
 
 export function OrdersPage() {
@@ -70,6 +70,7 @@ function OrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (id
     total: '',
     advance: '',
     advanceMethod: 'CASH',
+    advanceRef: '',
   });
   const create = useMutation({
     mutationFn: () =>
@@ -81,7 +82,7 @@ function OrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (id
         specifications: { flavor: f.flavor || undefined, weightGrams: f.weightGrams ? Number(f.weightGrams) : undefined, messageOnCake: f.messageOnCake || undefined, designNotes: f.designNotes || undefined },
         dueAt: new Date(f.dueAt).toISOString(),
         totalAmount: toMinor(f.total),
-        advance: f.advance && toMinor(f.advance) > 0 ? { method: f.advanceMethod, amount: toMinor(f.advance) } : undefined,
+        advance: f.advance && toMinor(f.advance) > 0 ? { method: f.advanceMethod, amount: toMinor(f.advance), reference: f.advanceMethod === 'CASH' ? undefined : f.advanceRef.trim() } : undefined,
       }),
     onSuccess: (o) => {
       toast(`Order ${o.orderNo} placed`, 'success');
@@ -91,7 +92,8 @@ function OrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (id
   });
   const total = toMinor(f.total || '0');
   const advance = toMinor(f.advance || '0');
-  const invalid = !customer || !f.title || Number.isNaN(total) || total <= 0 || Number.isNaN(advance) || advance > total;
+  const advanceRefBad = advance > 0 && !!referenceError(f.advanceMethod as PaymentMethod, f.advanceRef);
+  const invalid = !customer || !f.title || Number.isNaN(total) || total <= 0 || Number.isNaN(advance) || advance > total || advanceRefBad;
   const outlets = (me?.outlets ?? []).map((o) => ({ value: o.id, label: o.name }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -116,6 +118,7 @@ function OrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (id
           <TextField label="Order total" inputMode="decimal" value={f.total} onChange={(e) => setF({ ...f, total: e.target.value })} required error={f.total && (Number.isNaN(total) || total <= 0) ? 'Enter an amount' : undefined} />
           <TextField label="Advance paid now" inputMode="decimal" value={f.advance} onChange={(e) => setF({ ...f, advance: e.target.value })} error={advance > total ? 'More than the total' : undefined} />
           <SelectField label="Advance method" value={f.advanceMethod} onChange={(e) => setF({ ...f, advanceMethod: e.target.value })} options={METHOD_OPTIONS} />
+          {f.advanceMethod !== 'CASH' && <TextField label="Transaction ID / reference" value={f.advanceRef} onChange={(e) => setF({ ...f, advanceRef: e.target.value })} maxLength={80} error={f.advanceRef ? referenceError(f.advanceMethod as PaymentMethod, f.advanceRef) : undefined} hint={f.advanceRef ? undefined : 'Required for non-cash payments'} />}
         </div>
       </form>
     </Modal>
@@ -127,7 +130,7 @@ function OrderDetailModal({ id, onClose }: { id: string; onClose: () => void }) 
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['order', id], queryFn: () => api.get<OrderDetail>(`/orders/${id}`) });
-  const [pay, setPay] = useState({ amount: '', method: 'CASH' as PaymentMethod });
+  const [pay, setPay] = useState({ amount: '', method: 'CASH' as PaymentMethod, reference: '' });
   const [cancelling, setCancelling] = useState(false);
   const o = q.data;
   const refresh = (msg: string) => {
@@ -157,7 +160,7 @@ function OrderDetailModal({ id, onClose }: { id: string; onClose: () => void }) 
           <table className="table">
             <tbody>
               <tr><td>Order total</td><td className="num">{money(o.totalAmount)}</td></tr>
-              {o.payments.map((p) => <tr key={p.id}><td className="subtle">{p.amount < 0 ? 'Refund' : 'Paid'} · {titleCase(p.method)} · {dateTime(p.createdAt)}</td><td className="num">{money(p.amount)}</td></tr>)}
+              {o.payments.map((p) => <tr key={p.id}><td className="subtle">{p.amount < 0 ? 'Refund' : 'Paid'} · {methodLabel(p.method)}{p.reference ? ` (${p.reference})` : ''} · {dateTime(p.createdAt)}</td><td className="num">{money(p.amount)}</td></tr>)}
               <tr><td><b>Balance due</b></td><td className="num"><b>{money(o.balanceDue)}</b></td></tr>
             </tbody>
           </table>
@@ -167,9 +170,10 @@ function OrderDetailModal({ id, onClose }: { id: string; onClose: () => void }) 
           <div className="card card-body row" style={{ alignItems: 'flex-end' }}>
             <div className="grow"><TextField label="Collect payment" inputMode="decimal" value={pay.amount} placeholder={fromMinor(o.balanceDue)} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></div>
             <div style={{ minWidth: 160 }}><SelectField label="Method" value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value as PaymentMethod })} options={METHOD_OPTIONS} /></div>
-            <Button variant="primary" loading={act.isPending} onClick={() => act.mutate(async () => {
-              await api.post(`/orders/${id}/payments`, { outletId: payOutlet, method: pay.method, amount: toMinor(pay.amount || fromMinor(o.balanceDue)) });
-              setPay({ amount: '', method: 'CASH' });
+            {pay.method !== 'CASH' && <div style={{ minWidth: 180 }}><TextField label="Transaction ID" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} maxLength={80} /></div>}
+            <Button variant="primary" loading={act.isPending} disabled={!!referenceError(pay.method, pay.reference)} onClick={() => act.mutate(async () => {
+              await api.post(`/orders/${id}/payments`, { outletId: payOutlet, method: pay.method, amount: toMinor(pay.amount || fromMinor(o.balanceDue)), reference: pay.method === 'CASH' ? undefined : pay.reference.trim() });
+              setPay({ amount: '', method: 'CASH', reference: '' });
               refresh('Payment recorded');
             })}>Record payment</Button>
           </div>
@@ -193,10 +197,11 @@ function CancelOrderModal({ order, onClose, onDone }: { order: OrderDetail; onCl
   const [reason, setReason] = useState('');
   const [refund, setRefund] = useState(order.paidAmount > 0 ? fromMinor(order.paidAmount) : '');
   const [method, setMethod] = useState<PaymentMethod>('CASH');
+  const [reference, setReference] = useState('');
   const refundMinor = refund ? toMinor(refund) : 0;
-  const bad = Number.isNaN(refundMinor) || refundMinor > order.paidAmount;
+  const bad = Number.isNaN(refundMinor) || refundMinor > order.paidAmount || (refundMinor > 0 && !!referenceError(method, reference));
   const m = useMutation({
-    mutationFn: () => api.post(`/orders/${order.id}/cancel`, { reason, refund: refundMinor > 0 ? { method, amount: refundMinor } : undefined }),
+    mutationFn: () => api.post(`/orders/${order.id}/cancel`, { reason, refund: refundMinor > 0 ? { method, amount: refundMinor, reference: method === 'CASH' ? undefined : reference.trim() } : undefined }),
     onSuccess: onDone,
   });
   return (
@@ -208,6 +213,7 @@ function CancelOrderModal({ order, onClose, onDone }: { order: OrderDetail; onCl
           <div className="form-grid">
             <TextField label={`Refund now (paid ${money(order.paidAmount)})`} inputMode="decimal" value={refund} onChange={(e) => setRefund(e.target.value)} error={bad ? 'Must not exceed what was paid' : undefined} hint="Leave empty to keep the advance" />
             <SelectField label="Refund method" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} options={METHOD_OPTIONS} />
+            {method !== 'CASH' && <TextField label="Transaction ID / reference" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} error={reference ? referenceError(method as PaymentMethod, reference) : undefined} hint={reference ? undefined : 'Required for non-cash payments'} />}
           </div>
         )}
       </div>

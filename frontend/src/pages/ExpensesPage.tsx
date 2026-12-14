@@ -11,7 +11,7 @@ import { Modal, useConfirm, useToast } from '../components/overlays';
 import { BarList } from '../components/charts';
 
 const CATEGORIES = ['RENT', 'UTILITIES', 'SALARY', 'TRANSPORT', 'MAINTENANCE', 'PACKAGING', 'MARKETING', 'OTHER'];
-const METHODS = ['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER'];
+import { METHOD_OPTIONS, methodLabel } from '../lib/payments';
 
 function monthStart() {
   const d = new Date();
@@ -73,7 +73,7 @@ export function ExpensesPage() {
             { key: 'o', header: 'Outlet', render: (e) => e.outletCode, hideOnMobile: true },
             { key: 'c', header: 'Category', render: (e) => titleCase(e.category), sortValue: (e) => e.category },
             { key: 'desc', header: 'Description', render: (e) => <>{e.description}{e.voidedAt && <><br /><Badge status="VOIDED" /> <span className="subtle">{e.voidReason}</span></>}</> },
-            { key: 'm', header: 'Paid by', render: (e) => titleCase(e.paymentMethod), hideOnMobile: true },
+            { key: 'm', header: 'Paid by', render: (e) => methodLabel(e.paymentMethod), hideOnMobile: true },
             { key: 'by', header: 'By', render: (e) => e.createdBy, hideOnMobile: true },
             { key: 'a', header: 'Amount', numeric: true, render: (e) => <span style={{ textDecoration: e.voidedAt ? 'line-through' : undefined }}>{money(e.amount)}</span>, sortValue: (e) => e.amount },
             ...(isOwner
@@ -125,7 +125,7 @@ function ExpenseForm({ onClose }: { onClose: () => void }) {
           <SelectField label="Category" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} options={CATEGORIES.map((c) => ({ value: c, label: titleCase(c) }))} />
           <TextField label="Amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} autoFocus error={f.amount && Number.isNaN(amount) ? 'Enter an amount' : undefined} />
           <TextField label="Date" type="date" value={f.expenseDate} max={todayISO()} onChange={(e) => setF({ ...f, expenseDate: e.target.value })} />
-          <SelectField label="Paid by" value={f.paymentMethod} onChange={(e) => setF({ ...f, paymentMethod: e.target.value })} options={METHODS.map((c) => ({ value: c, label: titleCase(c) }))} />
+          <SelectField label="Paid by" value={f.paymentMethod} onChange={(e) => setF({ ...f, paymentMethod: e.target.value })} options={METHOD_OPTIONS} />
         </div>
         <TextField label="Description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} maxLength={255} />
       </form>

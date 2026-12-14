@@ -106,7 +106,7 @@ describe('Security', () => {
     const { resetOwnerPassword } = await import('../../src/db/reset-owner');
     const t = (await h.login('second.owner', 'Changed-pass-2')).token;
     await expect(resetOwnerPassword(h.db, 'second.owner', 'short')).rejects.toThrow(/at least 10/);
-    await expect(resetOwnerPassword(h.db, 'cashier1', 'Valid-pass-123')).rejects.toThrow(/No owner/);
+    await expect(resetOwnerPassword(h.db, 'cashier', 'Valid-pass-123')).rejects.toThrow(/No owner/);
     await resetOwnerPassword(h.db, 'Second.Owner', 'Rescue-pass-9');
     expect((await h.api('GET', '/auth/me', { token: t })).status).toBe(401);
     expect((await h.login('second.owner', 'Rescue-pass-9')).status).toBe(200);

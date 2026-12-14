@@ -5,12 +5,18 @@ import { Actor, CurrentActor, Public } from '../../common/actor';
 import { ZodPipe } from '../../common/zod.pipe';
 import { CONFIG, type AppConfig } from '../../config';
 import { AuthService } from './auth.service';
+import { zNewPassword } from '../../common/passwords';
 import { clearedSessionCookie, readSessionToken, sessionCookie } from './session-cookie';
 
 const loginSchema = z.object({
   /** Employee ID (e.g. EMP002) or username. */
   identifier: z.string().trim().min(1, 'Enter your Employee ID or username').max(50),
   password: z.string().min(1, 'Enter your password').max(200),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password').max(200),
+  newPassword: zNewPassword,
 });
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -52,6 +58,14 @@ export class AuthController {
     const token = readSessionToken(req.headers.cookie);
     if (token) await this.auth.logoutByToken(token, req.ip);
     reply.header('set-cookie', clearedSessionCookie(this.cookieOpts));
+    return { ok: true };
+  }
+
+  /** Any signed-in user changes their own password. Other sessions of that user are signed out. */
+  @Post('password')
+  @HttpCode(200)
+  async changePassword(@CurrentActor() actor: Actor, @Body(new ZodPipe(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>) {
+    await this.auth.changeOwnPassword(actor, body.currentPassword, body.newPassword);
     return { ok: true };
   }
 

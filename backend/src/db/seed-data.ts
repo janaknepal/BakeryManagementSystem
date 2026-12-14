@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from './client';
 import { categories, ingredients, items, outlets, products, recipeLines, recipes, stockAdjustments, userOutlets, users } from './schema';
-import { hashSecret } from '../common/crypto';
+import { Passwords } from '../common/passwords';
 import { applyStockMovements } from '../modules/inventory/stock-ledger';
 
 /**
- * Starter data for a new installation: two outlets, the owner (EMP001), one cashier (EMP002)
+ * Starter data for a new installation: two outlets, the owner (EMP001 / owner), one cashier (EMP002 / cashier)
  * assigned to the secondary outlet, a small catalogue with recipes and opening stock.
  * Prices are integer paisa (Rs 80 = 8000). Tax rates are 0 until the tax regime is confirmed.
  */
@@ -18,21 +18,22 @@ export interface SeedResult {
   categories: Record<string, string>;
 }
 
-export async function seedStarterData(db: Database, opts: { ownerPassword: string; cashierPassword: string; ownerUsername?: string }): Promise<SeedResult> {
+export async function seedStarterData(db: Database, opts: { ownerPassword: string; cashierPassword: string; ownerUsername?: string; passwords?: Passwords }): Promise<SeedResult> {
   const existing = await db.select({ id: users.id }).from(users).limit(1);
   if (existing.length) throw new Error('Database already has users; seed skipped.');
 
+  const passwords = opts.passwords ?? new Passwords();
   return db.transaction(async (tx) => {
     const [main] = await tx.insert(outlets).values({ code: 'MAIN', name: 'Main Bakery', type: 'MAIN' }).returning();
     const [branch] = await tx.insert(outlets).values({ code: 'SO1', name: 'City Branch', type: 'SECONDARY' }).returning();
 
     const [owner] = await tx
       .insert(users)
-      .values({ employeeId: 'EMP001', username: opts.ownerUsername ?? 'owner', fullName: 'Bakery Owner', role: 'OWNER', passwordHash: await hashSecret(opts.ownerPassword) })
+      .values({ employeeId: 'EMP001', username: opts.ownerUsername ?? 'owner', fullName: 'Bakery Owner', role: 'OWNER', passwordHash: await passwords.encode(opts.ownerPassword) })
       .returning();
     const [cashier] = await tx
       .insert(users)
-      .values({ employeeId: 'EMP002', username: 'cashier1', fullName: 'Branch Cashier', role: 'CASHIER', passwordHash: await hashSecret(opts.cashierPassword) })
+      .values({ employeeId: 'EMP002', username: 'cashier', fullName: 'Branch Cashier', role: 'CASHIER', passwordHash: await passwords.encode(opts.cashierPassword) })
       .returning();
     await tx.insert(userOutlets).values({ userId: cashier.id, outletId: branch.id });
 

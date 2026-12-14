@@ -3,12 +3,9 @@ import { z } from 'zod';
 import { Actor, CurrentActor, Roles } from '../../common/actor';
 import { ZodPipe, zBool, zId, zOptText, zPage } from '../../common/zod.pipe';
 import { AdminService } from './admin.service';
+import { zNewPassword } from '../../common/passwords';
 
-const password = z
-  .string()
-  .min(10, 'Use at least 10 characters')
-  .max(200)
-  .refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), 'Use letters and numbers');
+const password = zNewPassword;
 
 const createOutletSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/, '2-16 letters or digits'),

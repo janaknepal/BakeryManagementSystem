@@ -1,4 +1,5 @@
-import { money, titleCase } from '../lib/format';
+import { money } from '../lib/format';
+import { methodLabel } from '../lib/payments';
 import type { SaleDetail } from '../lib/types';
 import { Button } from './ui';
 import { Modal } from './overlays';
@@ -31,14 +32,14 @@ export function Receipt({ sale }: { sale: SaleDetail }) {
       {sale.taxTotal > 0 && <div className="line"><span>Tax</span><span>{money(sale.taxTotal)}</span></div>}
       <div className="line" style={{ fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{money(sale.grandTotal)}</span></div>
       <hr />
-      {paid.map((p, i) => <div key={i} className="line"><span>{titleCase(p.method)}{p.reference ? ` (${p.reference})` : ''}</span><span>{money(p.amount)}</span></div>)}
+      {paid.map((p, i) => <div key={i} className="line"><span>{methodLabel(p.method)}{p.reference ? ` (${p.reference})` : ''}</span><span>{money(p.amount)}</span></div>)}
       {sale.changeDue ? <div className="line"><span>Change</span><span>{money(sale.changeDue)}</span></div> : null}
       {sale.status === 'VOIDED' && (
         <>
           <hr />
           <div className="c" style={{ fontWeight: 700 }}>*** VOIDED ***</div>
           {sale.voidReason && <div className="c">{sale.voidReason}</div>}
-          {refunds.map((p, i) => <div key={i} className="line"><span>Refund {titleCase(p.method)}</span><span>{money(p.amount)}</span></div>)}
+          {refunds.map((p, i) => <div key={i} className="line"><span>Refund {methodLabel(p.method)}</span><span>{money(p.amount)}</span></div>)}
         </>
       )}
       <hr />

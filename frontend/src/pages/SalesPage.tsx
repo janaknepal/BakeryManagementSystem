@@ -4,8 +4,9 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime, money, todayISO } from '../lib/format';
 import { useDebounced, useOpenParam, useOutletScope } from '../lib/hooks';
-import type { SaleDetail, SaleSummary } from '../lib/types';
-import { Badge, Button, Card, ErrorBox, PageHeader, SearchInput, Segmented, StatCard } from '../components/ui';
+import type { PaymentMethod, SaleDetail, SaleSummary } from '../lib/types';
+import { METHOD_OPTIONS, methodLabel } from '../lib/payments';
+import { Badge, Button, Card, ErrorBox, PageHeader, SearchInput, Segmented, SelectField, StatCard } from '../components/ui';
 import { DataTable } from '../components/DataTable';
 import { Modal, useConfirm, useToast } from '../components/overlays';
 import { Receipt } from '../components/Receipt';
@@ -21,11 +22,12 @@ export function SalesPage() {
   const { isOwner } = useAuth();
   const [day, setDay] = useState(todayISO());
   const [status, setStatus] = useState<'' | 'COMPLETED' | 'VOIDED'>('');
+  const [method, setMethod] = useState<'' | PaymentMethod>('');
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const [open, setOpen] = useOpenParam();
   const range = dayBounds(day);
-  const list = useQuery({ queryKey: ['sales', scope, day, status, dq], queryFn: () => api.get<SaleSummary[]>('/sales', { outletId: scope, ...range, status, q: dq, limit: 200 }), refetchInterval: 30_000 });
+  const list = useQuery({ queryKey: ['sales', scope, day, status, method, dq], queryFn: () => api.get<SaleSummary[]>('/sales', { outletId: scope, ...range, status, method, q: dq, limit: 200 }), refetchInterval: 30_000 });
 
   const completed = list.data?.filter((s) => s.status === 'COMPLETED') ?? [];
   const total = completed.reduce((t, s) => t + s.grandTotal, 0);
@@ -45,7 +47,8 @@ export function SalesPage() {
           <div className="toolbar">
             <input className="input" type="date" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value || todayISO())} aria-label="Day" style={{ width: 'auto' }} />
             <Segmented label="Status" value={status} onChange={setStatus} options={[{ value: '', label: 'All' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'VOIDED', label: 'Voided' }]} />
-            <SearchInput value={q} onChange={setQ} placeholder="Bill number…" />
+            <SelectField aria-label="Payment method" value={method} onChange={(e) => setMethod(e.target.value as '' | PaymentMethod)} options={[{ value: '', label: 'All payment methods' }, ...METHOD_OPTIONS]} />
+            <SearchInput value={q} onChange={setQ} placeholder="Invoice / bill number…" />
           </div>
         }
       >
@@ -62,6 +65,7 @@ export function SalesPage() {
             { key: 'outlet', header: 'Outlet', render: (s) => s.outletCode, hideOnMobile: true },
             { key: 'cust', header: 'Customer', render: (s) => s.customerName ?? <span className="subtle">Walk-in</span>, hideOnMobile: true },
             { key: 'cashier', header: 'By', render: (s) => s.cashier, hideOnMobile: true },
+            { key: 'pay', header: 'Paid by', render: (s) => (s.paymentMethods ? s.paymentMethods.split(',').map(methodLabel).join(' + ') : '—'), hideOnMobile: true },
             { key: 'status', header: 'Status', render: (s) => <Badge status={s.status} /> },
             { key: 'total', header: 'Total', numeric: true, render: (s) => money(s.grandTotal), sortValue: (s) => s.grandTotal },
           ]}

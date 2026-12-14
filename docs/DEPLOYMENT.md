@@ -33,7 +33,11 @@ Copy `backend/.env.example` to `backend/.env`, or set the variables in the servi
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `DATABASE_URL` | yes | – | `postgres://user:pass@host:5432/db` (add `?sslmode=require` for a remote DB) or `pglite://<dir>` |
+| `DATABASE_URL` | yes | – | `postgres://user:pass@host:5432/db`, or `pglite://<dir>` for development only (refused in production, as is a `localhost` URL unless `ALLOW_LOCAL_DATABASE=true` for an on-premise server) |
+| `DATABASE_SSL` | | `disable` | `require` (encrypted) or `verify` (encrypted + certificate checked) for a database reached over the internet. Use this instead of `sslmode` in the URL |
+| `MIGRATE_ON_START` | | `false` | `true` applies pending migrations when the server starts (always done for pglite) |
+| `SEED_ON_START` | | `false` | `true` creates the starter data at startup **only if the database has no users**. Needs strong `SEED_OWNER_PASSWORD` / `SEED_CASHIER_PASSWORD` |
+| `AUTH_DEV_PLAINTEXT` | | `false` | **Local development only.** Plain-text passwords and the `owner`/`owner`, `cashier`/`cashier` accounts. The server refuses to start with it in production |
 | `NODE_ENV` | yes in prod | `development` | `production` turns on HSTS and trusts `X-Forwarded-For` from the proxy, so rate limits and audit IPs see real client addresses |
 | `HOST` | | `0.0.0.0` | Use `127.0.0.1` when the proxy runs on the same machine, so the API is not reachable directly |
 | `PORT` | | `3000` | |
@@ -67,7 +71,7 @@ cp .env.example .env && chmod 600 .env && nano .env    # DATABASE_URL, NODE_ENV=
 
 npm run db:migrate
 SEED_OWNER_PASSWORD='<choose one>' SEED_CASHIER_PASSWORD='<choose another>' npm run db:seed
-#   once: outlets, owner (EMP001 / owner), branch cashier (EMP002 / cashier1), starter catalogue
+#   once: outlets, owner (EMP001 / owner), branch cashier (EMP002 / cashier), starter catalogue
 ```
 
 Passwords left out of the environment are generated and **printed once**; store them safely. The seed creates sample products and recipes ("Black Forest Cake 1 lb", …) with
@@ -245,3 +249,41 @@ before go-live, and then every few months.
 - [ ] `BUSINESS_TIMEZONE`, tax rates on products, and `CASHIER_MAX_DISCOUNT_PERCENT` confirmed
 - [ ] Sample products / recipes / opening stock replaced with real data
 - [ ] Server OS updates enabled (`unattended-upgrades`)
+
+## 10. Render
+
+The repository contains a Blueprint, [render.yaml](../render.yaml): **one web service** (API and
+built web app on the same address) and a **Render Postgres** database.
+
+Why one service: the session cookie is `SameSite=Strict`, and `onrender.com` is a public suffix,
+so a web app on one `*.onrender.com` host and an API on another would not share the cookie.
+
+1. Render dashboard → **New → Blueprint** → choose this repository.
+2. Enter `SEED_OWNER_PASSWORD` and `SEED_CASHIER_PASSWORD` when asked. Each needs at least 10
+   characters with letters and numbers. They are used only while the database is empty.
+3. Deploy. Each start applies pending migrations (`MIGRATE_ON_START=true`). The first start seeds
+   the outlets, catalogue, owner (`EMP001` / `owner`) and cashier (`EMP002` / `cashier`).
+   Later starts never seed or reset anything.
+4. Sign in as the owner, change both passwords, and edit the sample catalogue.
+
+| Setting | Value |
+|---|---|
+| Build command | `cd frontend && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev && npm run build` |
+| Start command | `cd backend && node dist/main.js` |
+| Health check | `/api/health` (checks the database too) |
+| `PORT` | set by Render; the server reads it |
+| `DATABASE_URL` | the database's **Internal** connection string (Blueprint wires it) |
+| `DATABASE_SSL` | `disable` on the internal network; `require` if you use the External URL |
+| `STATIC_DIR` | `../frontend/dist` |
+| `NODE_ENV` | `production` (Secure cookie, HSTS, `AUTH_DEV_PLAINTEXT` refused) |
+
+Notes:
+
+- **Data lives only in Render Postgres.** The web service disk is wiped on every deploy and
+  restart, so never use `pglite://` there (the server refuses it in production).
+- **Free plans:** a free web service sleeps after inactivity (the first request then takes about a
+  minute). A free Render Postgres database **expires after 30 days**. Use a paid database plan
+  for real business data, and take backups (`pg_dump` with the External URL, §8).
+- `CORS_ORIGINS` stays empty for this single-service setup.
+- Product images: owners enter an `https://` image address on the product form. Images are not
+  uploaded to the server, because Render's disk is not persistent.

@@ -4,7 +4,7 @@ import { DB, type Database } from '../../db/client';
 import { auditLogs, notifications, outlets, sessions, userOutlets, users } from '../../db/schema';
 import { Actor } from '../../common/actor';
 import { audit } from '../../common/audit';
-import { hashSecret } from '../../common/crypto';
+import { PASSWORDS, Passwords } from '../../common/passwords';
 import { badRequest, conflict, notFound } from '../../common/errors';
 
 export interface CreateUserInput {
@@ -31,7 +31,10 @@ const publicUser = {
 
 @Injectable()
 export class AdminService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(PASSWORDS) private readonly passwords: Passwords,
+  ) {}
 
   /* ---------------- outlets */
 
@@ -78,7 +81,7 @@ export class AdminService {
   async createUser(actor: Actor, input: CreateUserInput) {
     if (input.role === 'CASHIER' && input.outletIds.length === 0) throw badRequest('Assign the cashier to at least one outlet.');
     const username = input.username.toLowerCase();
-    const passwordHash = await hashSecret(input.password);
+    const passwordHash = await this.passwords.encode(input.password);
     return this.db.transaction(async (tx) => {
       const employeeId = input.employeeId?.toUpperCase() ?? (await this.nextEmployeeId(tx));
       await this.assertLoginIdsFree(tx, employeeId, username);
@@ -147,7 +150,7 @@ export class AdminService {
   async resetPassword(actor: Actor, id: string, password: string) {
     const [u] = await this.db.select().from(users).where(eq(users.id, id));
     if (!u) throw notFound('User');
-    const passwordHash = await hashSecret(password);
+    const passwordHash = await this.passwords.encode(password);
     await this.db.transaction(async (tx) => {
       await tx.update(users).set({ passwordHash, failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, id));
       // Sign the user out everywhere - except the session making the change when owners change their own password.

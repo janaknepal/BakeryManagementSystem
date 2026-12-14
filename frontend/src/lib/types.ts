@@ -1,7 +1,7 @@
 /* Shapes returned by the backend API (only the fields the UI uses). */
 
 export type Role = 'OWNER' | 'CASHIER';
-export type PaymentMethod = 'CASH' | 'CARD' | 'WALLET' | 'BANK_TRANSFER';
+export type PaymentMethod = 'CASH' | 'ESEWA' | 'KHALTI' | 'CARD' | 'BANK_TRANSFER' | 'WALLET';
 
 export interface Outlet {
   id: string;
@@ -32,6 +32,7 @@ export interface Product {
   sellingPrice: number;
   taxRateBp: number;
   barcode: string | null;
+  imageUrl: string | null;
   shelfLifeHours: number | null;
   stock: number | null;
 }
@@ -73,6 +74,8 @@ export interface SaleSummary {
   taxTotal: number;
   customerName: string | null;
   cashier: string;
+  /** Comma-separated methods that paid this bill, e.g. "CASH,ESEWA". */
+  paymentMethods: string | null;
   createdAt: string;
 }
 
@@ -235,4 +238,15 @@ export interface SalesTrend {
   to: string;
   days: string[];
   rows: { day: string; outletId: string; netSales: number; bills: number }[];
+}
+
+export interface SalesBreakdown {
+  from: string;
+  to: string;
+  timezone: string;
+  totals: { bills: number; netSales: number; voidedCount: number };
+  byProduct: { productId: string; sku: string; name: string; quantity: number; bills: number; netSales: number }[];
+  byCashier: { userId: string; employeeId: string; fullName: string; role: string; bills: number; netSales: number; discounts: number }[];
+  byOutlet: { outletId: string; code: string; name: string; bills: number; netSales: number; voidedCount: number }[];
+  byMethod: { method: string; amount: number; payments: number }[];
 }

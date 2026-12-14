@@ -17,7 +17,8 @@
     "db:restore": "node dist/db/backup.js restore",
     "db:verify": "node dist/db/backup.js verify",
     "smoke": "node scripts/smoke-test.mjs",
-    "owner:reset-password": "node dist/db/reset-owner.js"
+    "owner:reset-password": "node dist/db/reset-owner.js",
+    "dev:accounts": "node dist/db/dev-accounts.js"
   },
   "keywords": [],
   "author": "",
@@ -51,6 +52,6 @@
   },
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

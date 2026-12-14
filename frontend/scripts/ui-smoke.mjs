@@ -215,6 +215,22 @@ await step('owner completes a cash sale at the POS and gets a receipt', async ()
   await shot('07-pos-receipt');
 });
 
+await step('eSewa payment needs the transaction ID before the sale can complete', async () => {
+  await goto('/pos');
+  await waitFor(`!!document.querySelector('.product-tile:not([disabled])')`, 'product tiles');
+  await evaluate(`document.querySelector('.product-tile:not([disabled])').click(), true`);
+  await clickButton('Charge');
+  await waitFor(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Complete sale'))`, 'payment dialog');
+  await clickButton('📱 eSewa');
+  await waitFor(`[...document.querySelectorAll('label')].some((l) => l.textContent.trim() === 'Transaction ID / reference')`, 'reference field');
+  const disabled = await evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Complete sale')).disabled`);
+  if (!disabled) throw new Error('Complete sale was enabled without a transaction ID');
+  await typeInto('Transaction ID / reference', 'ESW-UI-0001');
+  await shot('07b-pos-esewa');
+  await clickButton('Complete sale');
+  await waitFor(`document.body.innerText.includes('eSewa (ESW-UI-0001)')`, 'receipt showing eSewa and the reference');
+});
+
 await step('mobile layout: no horizontal overflow on dashboard, POS and transfers', async () => {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   for (const p of ['/', '/pos', '/transfers']) {

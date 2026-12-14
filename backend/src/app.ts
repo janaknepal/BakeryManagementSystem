@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import { CONFIG, type AppConfig } from './config';
 import { DB, type Database } from './db/client';
 import { Public } from './common/actor';
+import { PASSWORDS, passwordsFor } from './common/passwords';
 import { AllExceptionsFilter } from './common/exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
 import { AdminController } from './modules/admin/admin.controller';
@@ -64,6 +65,7 @@ export class AppModule {
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: DB, useValue: db },
+        { provide: PASSWORDS, useValue: passwordsFor(config) },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         AdminService,
         CatalogService,
@@ -75,7 +77,7 @@ export class AppModule {
         ExpensesService,
         ReportsService,
       ],
-      exports: [CONFIG, DB],
+      exports: [CONFIG, DB, PASSWORDS],
     };
   }
 }
@@ -92,7 +94,8 @@ export async function createApp(config: AppConfig, db: Database): Promise<NestFa
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'blob:'],
+        // Product photos may be hosted elsewhere (owner enters an https:// URL); scripts stay self-only.
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
         connectSrc: ["'self'"],

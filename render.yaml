@@ -1,0 +1,54 @@
+# Render Blueprint: one web service (API + built web app on the same origin) and a Render Postgres database.
+# Same origin matters: the session cookie is SameSite=Strict, and *.onrender.com is a public suffix,
+# so a separate frontend service on another onrender.com host could not send it.
+#
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repository. Render asks for the two
+# SEED_* passwords (sync: false) on the first deploy; they are used only while the database is empty.
+databases:
+  - name: bakery-db
+    databaseName: bakery
+    user: bakery
+    plan: free # free databases expire after 30 days on Render; use a paid plan for real business data
+    ipAllowList: [] # no access from the internet; the web service connects over Render's private network
+
+services:
+  - type: web
+    name: bakery-pos
+    runtime: node
+    plan: free
+    buildCommand: cd frontend && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev && npm run build
+    startCommand: cd backend && node dist/main.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bakery-db
+          property: connectionString # internal URL (private network)
+      - key: DATABASE_SSL
+        value: disable # internal connection; use "require" if you point DATABASE_URL at an external URL
+      - key: MIGRATE_ON_START
+        value: "true"
+      - key: SEED_ON_START
+        value: "true" # only acts on an empty database; never touches existing data
+      - key: SEED_OWNER_PASSWORD
+        sync: false
+      - key: SEED_CASHIER_PASSWORD
+        sync: false
+      - key: STATIC_DIR
+        value: ../frontend/dist
+      - key: BUSINESS_TIMEZONE
+        value: Asia/Kathmandu
+      - key: CASHIER_MAX_DISCOUNT_PERCENT
+        value: "10"
+      - key: SESSION_IDLE_MINUTES
+        value: "15"
+      - key: SESSION_MAX_HOURS
+        value: "12"
+      - key: CORS_ORIGINS
+        value: "" # same origin; list extra origins only if another site must call the API
+      # AUTH_DEV_PLAINTEXT is deliberately absent: the server refuses to start with it in production.

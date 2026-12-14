@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS } from '../../common/payment-methods';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Actor, CurrentActor, Roles } from '../../common/actor';
@@ -10,7 +11,7 @@ const createSchema = z.object({
   amount: zPositiveMoney,
   description: z.string().trim().min(1).max(255),
   expenseDate: zDate.optional(),
-  paymentMethod: z.enum(['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER']).default('CASH'),
+  paymentMethod: z.enum(PAYMENT_METHODS).default('CASH'),
 });
 const listQuery = zPage.extend({ outletId: zId.optional(), from: zDate.optional(), to: zDate.optional(), includeVoided: zBool.default(false) });
 const uuid = new ParseUUIDPipe({ version: '4' });

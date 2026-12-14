@@ -5,7 +5,8 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime } from '../lib/format';
 import type { Notification } from '../lib/types';
-import { Badge } from './ui';
+import { Badge, Button, ErrorBox, TextField } from './ui';
+import { Modal, useToast } from './overlays';
 
 interface NavItem { to: string; label: string; icon: string }
 
@@ -172,6 +173,7 @@ function Notifications() {
 
 function ProfileMenu({ name, role, onLogout }: { name: string; role: string; onLogout: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [changing, setChanging] = useState(false);
   const ref = useClickOutside(open, () => setOpen(false));
   const navigate = useNavigate();
   const initials = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -187,10 +189,39 @@ function ProfileMenu({ name, role, onLogout }: { name: string; role: string; onL
             <div style={{ fontWeight: 650 }}>{name}</div>
             <div className="subtle">{role === 'OWNER' ? 'Owner' : 'Cashier'}</div>
           </div>
+          <button role="menuitem" onClick={() => { setOpen(false); setChanging(true); }}>Change password</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate('/sessions'); }}>Active sessions</button>
           <button role="menuitem" onClick={async () => { setOpen(false); await onLogout(); navigate('/login', { replace: true }); }}>Sign out</button>
         </div>
       )}
+      {changing && <ChangePasswordModal onClose={() => setChanging(false)} />}
     </div>
+  );
+}
+
+const strong = (p: string) => p.length >= 10 && /[A-Za-z]/.test(p) && /\d/.test(p);
+
+export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const m = useMutation({
+    mutationFn: () => api.post('/auth/password', { currentPassword: current, newPassword: next }),
+    onSuccess: () => {
+      toast('Password changed. Your other sessions were signed out.', 'success');
+      onClose();
+    },
+  });
+  const invalid = !current || !strong(next) || next !== again;
+  return (
+    <Modal title="Change password" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="pw-form" disabled={invalid} loading={m.isPending}>Change password</Button></>}>
+      <form id="pw-form" className="stack" onSubmit={(e) => { e.preventDefault(); if (!invalid) m.mutate(); }}>
+        {m.error ? <ErrorBox error={m.error} /> : null}
+        <TextField label="Current password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
+        <TextField label="New password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} hint="At least 10 characters with letters and numbers" error={next && !strong(next) ? 'Use at least 10 characters with letters and numbers' : undefined} />
+        <TextField label="Repeat new password" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} error={again && again !== next ? 'Does not match' : undefined} />
+      </form>
+    </Modal>
   );
 }

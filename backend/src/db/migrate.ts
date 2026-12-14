@@ -6,7 +6,7 @@ import { loadDotEnv } from '../load-env';
 async function main() {
   loadDotEnv();
   const config = loadConfig();
-  const handle = await connectDatabase(config.databaseUrl);
+  const handle = await connectDatabase(config.databaseUrl, { ssl: config.databaseSsl });
   try {
     await handle.migrate();
     console.log(`Migrations applied (${handle.driver}).`);

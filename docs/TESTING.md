@@ -1,7 +1,7 @@
 # Testing and verification report
 
-Date of last full run: **10 December 2026**, after QR sign-in was replaced by Employee ID / username +
-password (section 5). Everything below was executed. Each item says
+Date of last full run: **14 December 2026**, after the POS / database repair (section 6). Before that:
+10 December 2026, after QR sign-in was replaced by Employee ID / username + password (section 5). Everything below was executed. Each item says
 whether it was run, on what, and what was **not** tested.
 
 ## 1. Test layers
@@ -9,11 +9,11 @@ whether it was run, on what, and what was **not** tested.
 | Layer | Tool | What it exercises | Result |
 |---|---|---|---|
 | Backend unit | Jest | Pricing, tax rounding, payment allocation, recipe scaling, rate limiter, business time | 8 tests pass |
-| Backend end-to-end | Jest + real Nest/Fastify app + in-memory PostgreSQL (PGlite), seeded | Every API module through HTTP injection, including DB triggers | **141 / 141 pass** (8 files) |
-| Frontend unit / component | Vitest + Testing Library (jsdom) | Cart maths **checked against the server's own pricing code**, money parsing, DataTable sorting, paging, states and keyboard access, **login screen** (validation, show/hide, generic error, loading state, cookie request with CSRF header, no token in storage) | **22 / 22 pass** |
+| Backend end-to-end | Jest + real Nest/Fastify app + in-memory PostgreSQL (PGlite), seeded | Every API module through HTTP injection, including DB triggers | **158 / 158 pass** (9 files) on PGlite **and 158 / 158 on PostgreSQL 18.7** (`TEST_DATABASE_URL`) |
+| Frontend unit / component | Vitest + Testing Library (jsdom) | Cart maths **checked against the server's own pricing code**, money parsing, DataTable sorting, paging, states and keyboard access, **login screen** (validation, show/hide, generic error, loading state, cookie request with CSRF header, no token in storage), payment-method list and reference rule | **24 / 24 pass** |
 | Type checks | `tsc` strict, backend and frontend | – | Clean |
-| Black-box API (live server) | `backend/scripts/smoke-test.mjs`, real HTTP against the built server serving the built web app; the session cookie is handled like a browser | Full flows listed in §2 | **37 / 37 pass** on a fresh database; **36 / 36** on an upgraded QR-era database (brute-force check skipped) |
-| Browser UI (live server) | `frontend/scripts/ui-smoke.mjs`, headless Chrome over the DevTools protocol | Login form (validation, wrong password, show/hide, HttpOnly cookie invisible to scripts), all 14 pages with live data, admin tabs, POS sale to receipt, mobile layout (390 px), owner sign-out, cashier sign-in with Employee ID, cashier redirects, revocation, login page at 360 px | **22 / 22 pass**; screenshots reviewed by eye |
+| Black-box API (live server) | `backend/scripts/smoke-test.mjs`, real HTTP against the built server serving the built web app; the session cookie is handled like a browser | Full flows listed in §2 | **37 / 37 pass** on a fresh PostgreSQL 18.7 database started like Render (production mode, migrate + seed on start) |
+| Browser UI (live server) | `frontend/scripts/ui-smoke.mjs`, headless Chrome over the DevTools protocol | Login form (validation, wrong password, show/hide, HttpOnly cookie invisible to scripts), all 14 pages with live data, admin tabs, POS sale to receipt, mobile layout (390 px), owner sign-out, cashier sign-in with Employee ID, cashier redirects, revocation, login page at 360 px, **eSewa payment blocked until a transaction ID is entered** | **23 / 23 pass** (production-style server on PostgreSQL); screenshots reviewed by eye |
 | Concurrency and load (live server) | `backend/scripts/load-probe.mjs` | 75 simultaneous sales racing for 60 units; 400 reads at concurrency 25 | No oversell (60 sold / 15 refused / stock 0 / ledger consistent); 181 req/s, p95 163 ms, 0 errors |
 | Migration of existing data | Copy of a QR-era database with real test data → `db:migrate` → table-by-table comparison → live upgrade checks | See §5 | All business data preserved; 10 / 10 upgrade checks pass |
 | Backup / restore | `npm run db:backup` / `db:restore` | Backup → restore into empty location → verify → boot server on restored copy → UI suite | Identical row counts, ledger consistent, UI 21/21 on the restored copy |
@@ -143,9 +143,9 @@ Legend:
 
 ## 4. Not tested, or tested only partly
 
-- **PostgreSQL server.** All automated runs used PGlite, the same PostgreSQL engine compiled to WASM, with one connection. Not exercised: the node-postgres driver path, real row-lock concurrency across a connection pool, `pg_dump` / `pg_restore`. The suite can run against PostgreSQL with `TEST_DATABASE_URL`; **do this once on the server before go-live**.
+- **PostgreSQL server.** Since 14 December 2026 the full backend suite, the API smoke test, the UI smoke test and a 75-way concurrent sale race were run on a local PostgreSQL 18.7 server through the node-postgres pool. Still not exercised: `pg_dump` / `pg_restore` against PostgreSQL, TLS to a database (`DATABASE_SSL=require`), and **Render itself** (no deployment was made).
 - **The `Secure` cookie over real HTTPS.** All live runs were plain http on localhost in development mode. Production marking the cookie `Secure` is covered by a configuration test, not by a browser behind the TLS proxy. After go-live, check the cookie in DevTools (DEPLOYMENT §9).
-- **Migration 0002 on a PostgreSQL server.** It was rehearsed on PGlite only (see the PostgreSQL item above).
+- **Migrations 0002 and 0003 on a PostgreSQL server holding old data.** On PostgreSQL they were applied to empty databases; the upgrade of existing data was rehearsed on PGlite copies (§5, §6).
 - **Printing.** Receipt printing uses the browser print dialog. It was not tested on the real receipt printer (58/80 mm).
 - **Network interruption in the browser.** Idempotent retry was tested at the API level. A cable pull during "Complete sale" was not simulated in a real browser.
 - **Long-running behaviour.** No multi-day soak test, and no test with a year of data volume.
@@ -192,3 +192,21 @@ The full API smoke then passed 36/36 on the same database.
 
 The backend count fell from 145 to 141 for two reasons. First, the old authentication spec (27 tests, mostly QR) was replaced by a 26-test password and session spec. Second, the security matrix dropped 5 QR routes and gained 2 account-management routes.
 
+
+## 6. POS and database repair (14 December 2026)
+
+Executed on that date:
+
+| Check | Result |
+|---|---|
+| Backend suite on PGlite | 158 / 158 pass |
+| Backend suite on PostgreSQL 18.7 (local server, node-postgres pool) | 158 / 158 pass |
+| New `pos-repair.spec.ts` | 17 tests: dev accounts `owner`/`owner` and `cashier`/`cashier`; no duplicates after repeated runs; plain text stored but never returned by the API; owner resets the cashier password; self-service password change; a restart does not undo a changed password; a missing `cashier` added to an old database at the branch with a free Employee ID; a `plain:` value rejected in normal mode; production refuses `AUTH_DEV_PLAINTEXT`, pglite and localhost; digital payments without a reference refused with no stock movement; eSewa / Khalti sales; payment-method filter + invoice search; sales breakdown by product, cashier, outlet and method each summing to net sales; cashier limited to the branch; image URL validation |
+| Frontend tests | 24 / 24 pass; type check clean; production build OK |
+| Production-style start on an **empty** PostgreSQL database (`NODE_ENV=production`, `MIGRATE_ON_START`, `SEED_ON_START`, `STATIC_DIR`) | Migrated, seeded, served the app; the log shows no credentials or passwords. Startup refused with a localhost URL and without strong seed passwords |
+| API smoke on that server | 37 / 37 pass |
+| UI smoke on that server | 23 / 23 pass (the first attempt ran inside the API smoke's deliberate rate-limit window and failed at sign-in; it passed when rerun after the window) |
+| Copy of the developer's existing PGlite database (pre-0002) | `npm run dev:accounts` applied 0002 + 0003; products 8, stock balances 13, stock movements 13 and audit rows 7 were unchanged; `owner` password set, `cashier` created as EMP003 (EMP002 already belonged to `cashier1`); a second run created nothing. A dev-mode server on that copy accepted `owner`/`owner` and `cashier`/`cashier`, refused a wrong password, and refused the cashier changing main-outlet stock (403) |
+
+Not done: deploying to Render. The Blueprint was written to Render's documented format and the
+same start sequence was run locally, but no Render service was created.

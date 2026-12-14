@@ -9,13 +9,8 @@ import { Badge, Button, EmptyState, ErrorBox, SearchInput, Spinner, TextField } 
 import { Modal, useConfirm, useToast } from '../components/overlays';
 import { ReceiptModal } from '../components/Receipt';
 import { CustomerPicker } from './CustomersPage';
+import { PAYMENT_METHODS, referenceError } from '../lib/payments';
 
-const METHODS: { value: PaymentMethod; label: string }[] = [
-  { value: 'CASH', label: '💵 Cash' },
-  { value: 'CARD', label: '💳 Card' },
-  { value: 'WALLET', label: '📱 Wallet / QR' },
-  { value: 'BANK_TRANSFER', label: '🏦 Bank' },
-];
 
 export function PosPage() {
   const { isOwner, viewOutletId, homeOutlet, me } = useAuth();
@@ -115,8 +110,10 @@ export function PosPage() {
               const inCart = lines.find((l) => l.product.id === p.id)?.quantity ?? 0;
               const left = (p.stock ?? 0) - inCart;
               return (
-                <button key={p.id} className="product-tile" disabled={left <= 0} onClick={() => dispatch({ type: 'add', product: toCart(p) })} aria-label={`Add ${p.name}, ${money(p.sellingPrice)}, ${p.stock} in stock`}>
+                <button key={p.id} className="product-tile" disabled={left <= 0} onClick={() => dispatch({ type: 'add', product: toCart(p) })} aria-label={`Add ${p.name} (${p.sku}), ${money(p.sellingPrice)}, ${p.stock} in stock`}>
+                  <ProductImage src={p.imageUrl} name={p.name} />
                   <span className="name">{p.name}</span>
+                  <span className="subtle sku">{p.sku}</span>
                   <span className="row-between">
                     <span className="price">{money(p.sellingPrice)}</span>
                     <Badge tone={left <= 0 ? 'critical' : left <= 3 ? 'warning' : ''}>{left <= 0 ? 'Sold out' : `${left} left`}</Badge>
@@ -192,6 +189,13 @@ export function PosPage() {
   );
 }
 
+/** Product photo with a lettered placeholder when there is no image or it fails to load. */
+function ProductImage({ src, name }: { src: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className="tile-img tile-img-empty" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>;
+  return <img className="tile-img" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
 function DiscountModal({ line, onClose, onSave }: { line: { product: CartProduct; quantity: number; discountAmount: number }; onClose: () => void; onSave: (minor: number) => void }) {
   const gross = line.quantity * line.product.sellingPrice;
   const [value, setValue] = useState(line.discountAmount ? fromMinor(line.discountAmount) : '');
@@ -220,7 +224,8 @@ function PaymentModal({ total, onClose, onPay, busy, error }: { total: number; o
   const paid = parsed.reduce((s, t) => s + (Number.isNaN(t.minor) ? 0 : t.minor), 0);
   const nonCash = parsed.filter((t) => t.method !== 'CASH').reduce((s, t) => s + (Number.isNaN(t.minor) ? 0 : t.minor), 0);
   const change = paid - total;
-  const invalid = parsed.some((t) => Number.isNaN(t.minor) || t.minor <= 0) || paid < total || nonCash > total;
+  const refErrors = parsed.map((t) => referenceError(t.method, t.reference));
+  const invalid = parsed.some((t) => Number.isNaN(t.minor) || t.minor <= 0) || paid < total || nonCash > total || refErrors.some(Boolean);
   const set = (i: number, patch: Partial<Tender>) => setTenders((ts) => ts.map((t, j) => (j === i ? { ...t, ...patch } : t)));
 
   return (
@@ -230,7 +235,7 @@ function PaymentModal({ total, onClose, onPay, busy, error }: { total: number; o
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Back</Button>
-          <Button variant="primary" size="lg" loading={busy} disabled={invalid} onClick={() => onPay(parsed.map((t) => ({ method: t.method, amount: t.minor, reference: t.reference || undefined })))}>
+          <Button variant="primary" size="lg" loading={busy} disabled={invalid} onClick={() => onPay(parsed.map((t) => ({ method: t.method, amount: t.minor, reference: t.method === 'CASH' ? undefined : t.reference.trim() })))}>
             Complete sale
           </Button>
         </>
@@ -242,11 +247,21 @@ function PaymentModal({ total, onClose, onPay, busy, error }: { total: number; o
         {tenders.map((t, i) => (
           <div key={i} className="stack card card-body" style={{ gap: 10 }}>
             <div className="pay-methods" role="group" aria-label="Payment method">
-              {METHODS.map((m) => <button key={m.value} aria-pressed={t.method === m.value} onClick={() => set(i, { method: m.value })}>{m.label}</button>)}
+              {PAYMENT_METHODS.map((m) => <button key={m.value} aria-pressed={t.method === m.value} onClick={() => set(i, { method: m.value })}>{m.icon} {m.label}</button>)}
             </div>
             <div className="form-grid">
               <TextField label={t.method === 'CASH' ? 'Cash received' : 'Amount'} inputMode="decimal" value={t.amount} onChange={(e) => set(i, { amount: e.target.value })} />
-              {t.method !== 'CASH' && <TextField label="Reference (optional)" value={t.reference} onChange={(e) => set(i, { reference: e.target.value })} maxLength={80} placeholder="Txn / approval no." />}
+              {t.method !== 'CASH' && (
+                <TextField
+                  label="Transaction ID / reference"
+                  value={t.reference}
+                  onChange={(e) => set(i, { reference: e.target.value })}
+                  maxLength={80}
+                  placeholder="From the confirmed payment"
+                  error={t.reference ? refErrors[i] : undefined}
+                  hint={t.reference ? undefined : 'Required. Record the payment only after you have seen it confirmed.'}
+                />
+              )}
             </div>
             {t.method === 'CASH' && (
               <div className="quick-cash">
@@ -257,7 +272,7 @@ function PaymentModal({ total, onClose, onPay, busy, error }: { total: number; o
           </div>
         ))}
         {tenders.length < 3 && (
-          <button className="btn btn-ghost" onClick={() => setTenders((ts) => [...ts, { method: 'CARD', amount: fromMinor(Math.max(0, total - paid)), reference: '' }])}>
+          <button className="btn btn-ghost" onClick={() => setTenders((ts) => [...ts, { method: 'ESEWA', amount: fromMinor(Math.max(0, total - paid)), reference: '' }])}>
             + Split payment
           </button>
         )}
@@ -265,7 +280,7 @@ function PaymentModal({ total, onClose, onPay, busy, error }: { total: number; o
           <span>{change >= 0 ? 'Change to give' : 'Still to pay'}</span>
           <b className="num" style={{ color: change >= 0 ? 'var(--good)' : 'var(--critical)' }}>{money(Math.abs(change))}</b>
         </div>
-        {nonCash > total && <div className="alert alert-warning">Card / wallet / bank amounts cannot be more than the total.</div>}
+        {nonCash > total && <div className="alert alert-warning">Digital (eSewa, Khalti, card, bank, wallet) amounts cannot be more than the total. Only cash can give change.</div>}
       </div>
     </Modal>
   );

@@ -234,6 +234,68 @@ export class ReportsService {
   }
 
   /** Net sales per business day for the last `days` days, per outlet (for trend charts). */
+  /**
+   * Sales breakdown over a range of business days (inclusive): by product, cashier, outlet and
+   * payment method. Completed sales only; voided bills are counted separately. Every grouping sums
+   * to the same net sales figure, computed from the stored bill lines (never from client data).
+   */
+  async salesBreakdown(actor: Actor, f: { from?: string; to?: string; outletId?: string }) {
+    const tz = this.config.businessTimezone;
+    const today = businessDate(tz);
+    const to = f.to ?? today;
+    const from = f.from ?? to;
+    if (from > to) throw badRequest('"From" must be on or before "to".');
+    if (addDays(from, 92) <= to) throw badRequest('Choose a range of at most 92 days.');
+    const scope = outletScope(actor, f.outletId);
+    const { start } = await businessDayRange(this.db, from, tz);
+    const { end } = await businessDayRange(this.db, to, tz);
+    const inScope = scope ? sql`and s.outlet_id in ${scope}` : sql``;
+    const completed = sql`s.status = 'COMPLETED' and s.created_at >= ${start} and s.created_at < ${end} ${inScope}`;
+
+    const byProduct = await this.q<{ productId: string; sku: string; name: string; quantity: number; bills: number; netSales: number }>(sql`
+      select i.id as "productId", i.sku, i.name,
+             sum(si.quantity)::int as quantity, count(distinct s.id)::int as bills, sum(si.line_total)::int as "netSales"
+      from sale_items si join sales s on s.id = si.sale_id join items i on i.id = si.product_item_id
+      where ${completed}
+      group by i.id, i.sku, i.name order by "netSales" desc, i.name`);
+
+    const byCashier = await this.q<{ userId: string; employeeId: string; fullName: string; role: string; bills: number; netSales: number; discounts: number }>(sql`
+      select u.id as "userId", u.employee_id as "employeeId", u.full_name as "fullName", u.role,
+             count(*)::int as bills, sum(s.grand_total)::int as "netSales", sum(s.discount_total)::int as discounts
+      from sales s join users u on u.id = s.created_by_id
+      where ${completed}
+      group by u.id order by "netSales" desc`);
+
+    const byOutlet = await this.q<{ outletId: string; code: string; name: string; bills: number; netSales: number; voidedCount: number }>(sql`
+      select o.id as "outletId", o.code, o.name,
+             count(*) filter (where s.status = 'COMPLETED')::int as bills,
+             coalesce(sum(s.grand_total) filter (where s.status = 'COMPLETED'), 0)::int as "netSales",
+             count(*) filter (where s.status = 'VOIDED')::int as "voidedCount"
+      from sales s join outlets o on o.id = s.outlet_id
+      where s.created_at >= ${start} and s.created_at < ${end} ${inScope}
+      group by o.id order by o.code`);
+
+    // Money actually kept for completed bills, by method (cash net of change; refunds of voided bills excluded).
+    const byMethod = await this.q<{ method: string; amount: number; payments: number }>(sql`
+      select p.method::text as method, sum(p.amount)::int as amount, count(*)::int as payments
+      from payments p join sales s on s.id = p.sale_id
+      where ${completed}
+      group by p.method order by amount desc`);
+
+    const netSales = byOutlet.reduce((t, o) => t + n(o.netSales), 0);
+    return {
+      from,
+      to,
+      timezone: tz,
+      scope: scope ?? 'ALL',
+      totals: { bills: byOutlet.reduce((t, o) => t + n(o.bills), 0), netSales, voidedCount: byOutlet.reduce((t, o) => t + n(o.voidedCount), 0) },
+      byProduct: byProduct.map((r) => ({ ...r, quantity: n(r.quantity), bills: n(r.bills), netSales: n(r.netSales) })),
+      byCashier: byCashier.map((r) => ({ ...r, bills: n(r.bills), netSales: n(r.netSales), discounts: n(r.discounts) })),
+      byOutlet: byOutlet.map((r) => ({ ...r, bills: n(r.bills), netSales: n(r.netSales), voidedCount: n(r.voidedCount) })),
+      byMethod: byMethod.map((r) => ({ ...r, amount: n(r.amount), payments: n(r.payments) })),
+    };
+  }
+
   async salesTrend(actor: Actor, f: { days: number; outletId?: string }) {
     const tz = this.config.businessTimezone;
     const scope = outletScope(actor, f.outletId);

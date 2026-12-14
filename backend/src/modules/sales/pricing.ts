@@ -1,3 +1,4 @@
+import type { PaymentMethodValue } from '../../common/payment-methods';
 import { badRequest } from '../../common/errors';
 
 /* Pure money calculations (integer minor units). Unit-tested in test/unit/pricing.spec.ts. */
@@ -40,7 +41,7 @@ export function computeBill(lines: LineInput[]): BillTotals {
   return { lines: computed, subtotal, discountTotal, taxTotal, grandTotal: subtotal - discountTotal + taxTotal };
 }
 
-export type Method = 'CASH' | 'CARD' | 'WALLET' | 'BANK_TRANSFER';
+export type Method = PaymentMethodValue;
 export interface TenderInput {
   method: Method;
   amount: number;

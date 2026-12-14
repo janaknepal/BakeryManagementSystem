@@ -1,3 +1,4 @@
+import { requireDigitalReference, zTender, zTenderShape } from '../../common/payment-methods';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Actor, CurrentActor, Roles } from '../../common/actor';
@@ -16,7 +17,7 @@ const customerBase = z.object({
   address: zOptText(255),
   notes: zOptText(255),
 });
-const tender = z.object({ method: z.enum(['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER']), amount: zPositiveMoney, reference: zOptText(80) });
+const tender = zTender;
 const specifications = z
   .object({
     flavor: zOptText(60),
@@ -99,7 +100,7 @@ export class CustomersController {
 
   @Post('orders/:id/payments')
   @HttpCode(200)
-  addPayment(@CurrentActor() actor: Actor, @Param('id', uuid) id: string, @Body(new ZodPipe(tender.extend({ outletId: zId }))) body: z.infer<typeof tender> & { outletId: string }) {
+  addPayment(@CurrentActor() actor: Actor, @Param('id', uuid) id: string, @Body(new ZodPipe(zTenderShape.extend({ outletId: zId }).superRefine(requireDigitalReference))) body: z.infer<typeof tender> & { outletId: string }) {
     return this.svc.addPayment(actor, id, body);
   }
 

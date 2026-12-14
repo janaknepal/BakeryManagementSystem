@@ -61,15 +61,18 @@ function ProductForm({ product, categories, onClose }: { product: Product | null
     price: product ? fromMinor(product.sellingPrice) : '',
     tax: product ? String(product.taxRateBp / 100) : '0',
     barcode: product?.barcode ?? '',
+    imageUrl: product?.imageUrl ?? '',
     shelfLife: product?.shelfLifeHours ? String(product.shelfLifeHours) : '',
     isActive: product?.isActive ?? true,
   });
   const price = toMinor(f.price || 'x');
   const taxBp = Math.round(Number(f.tax) * 100);
-  const invalid = !f.sku || !f.name || !f.categoryId || Number.isNaN(price) || !Number.isInteger(taxBp) || taxBp < 0 || taxBp > 10000;
+  const img = f.imageUrl.trim();
+  const badImage = !!img && !/^https:\/\/[^\s"'<>]+$/i.test(img) && !/^\/(?!\/)[^\s"'<>]*$/.test(img);
+  const invalid = badImage || !f.sku || !f.name || !f.categoryId || Number.isNaN(price) || !Number.isInteger(taxBp) || taxBp < 0 || taxBp > 10000;
   const m = useMutation({
     mutationFn: () => {
-      const body = { sku: f.sku, name: f.name, categoryId: f.categoryId, baseUnit: f.baseUnit, sellingPrice: price, taxRateBp: taxBp, barcode: f.barcode || undefined, shelfLifeHours: f.shelfLife ? Number(f.shelfLife) : undefined, isActive: f.isActive };
+      const body = { sku: f.sku, name: f.name, categoryId: f.categoryId, baseUnit: f.baseUnit, sellingPrice: price, taxRateBp: taxBp, barcode: f.barcode || undefined, imageUrl: f.imageUrl.trim(), shelfLifeHours: f.shelfLife ? Number(f.shelfLife) : undefined, isActive: f.isActive };
       return product ? api.patch(`/products/${product.id}`, body) : api.post('/products', body);
     },
     onSuccess: () => {
@@ -94,6 +97,15 @@ function ProductForm({ product, categories, onClose }: { product: Product | null
           <TextField label="Selling price" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} error={f.price && Number.isNaN(price) ? 'Enter an amount' : undefined} />
           <TextField label="Tax %" inputMode="decimal" value={f.tax} onChange={(e) => setF({ ...f, tax: e.target.value })} />
           <TextField label="Barcode" value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} maxLength={64} />
+          <TextField
+            label="Image URL (optional)"
+            value={f.imageUrl}
+            onChange={(e) => setF({ ...f, imageUrl: e.target.value })}
+            maxLength={500}
+            placeholder="https://…/photo.jpg"
+            error={badImage ? 'Use an https:// link or a path starting with /' : undefined}
+            hint="Shown on the POS tile. Leave empty for a lettered placeholder."
+          />
           <TextField label="Shelf life (hours)" inputMode="numeric" value={f.shelfLife} onChange={(e) => setF({ ...f, shelfLife: e.target.value.replace(/\D/g, '') })} />
         </div>
         {product && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Active (shown at the POS)</label>}

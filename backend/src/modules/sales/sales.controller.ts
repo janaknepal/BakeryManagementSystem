@@ -1,22 +1,23 @@
+import { PAYMENT_METHODS, zTender } from '../../common/payment-methods';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Actor, CurrentActor, Roles } from '../../common/actor';
 import { ZodPipe, zId, zMoney, zOptText, zPage, zPositiveMoney, zQty } from '../../common/zod.pipe';
 import { SalesService } from './sales.service';
 
-const method = z.enum(['CASH', 'CARD', 'WALLET', 'BANK_TRANSFER']);
 const createSchema = z.object({
   outletId: zId,
   customerId: zId.optional(),
   clientRef: z.string().trim().regex(/^[A-Za-z0-9_-]{8,64}$/, '8-64 letters, digits, dash or underscore').optional(),
   items: z.array(z.object({ productItemId: zId, quantity: zQty, discountAmount: zMoney.default(0) })).min(1).max(100),
-  payments: z.array(z.object({ method, amount: zPositiveMoney, reference: zOptText(80) })).min(1).max(5),
+  payments: z.array(zTender).min(1).max(5),
 });
 const listQuery = zPage.extend({
   outletId: zId.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   status: z.enum(['COMPLETED', 'VOIDED']).optional(),
+  method: z.enum(PAYMENT_METHODS).optional(),
   q: zOptText(40),
 });
 const uuid = new ParseUUIDPipe({ version: '4' });

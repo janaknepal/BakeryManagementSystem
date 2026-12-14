@@ -1,3 +1,4 @@
+import { passwordsFor } from '../../src/common/passwords';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createApp } from '../../src/app';
 import { loadConfig, type AppConfig } from '../../src/config';
@@ -38,7 +39,7 @@ export class Harness {
     await h.handle.migrate();
     h.db = h.handle.db;
     h.config = loadConfig({ DATABASE_URL: 'pglite://memory', NODE_ENV: 'test', BUSINESS_TIMEZONE: 'Asia/Kathmandu', ...env } as NodeJS.ProcessEnv);
-    h.seed = await seedStarterData(h.db, { ownerPassword: OWNER_PASSWORD, cashierPassword: CASHIER_PASSWORD });
+    h.seed = await seedStarterData(h.db, { ownerPassword: OWNER_PASSWORD, cashierPassword: CASHIER_PASSWORD, passwords: passwordsFor(h.config) });
     h.app = await createApp(h.config, h.db);
     return h;
   }

@@ -26,7 +26,26 @@ export interface DatabaseHandle {
  * - `pglite://<dir>` -> embedded PostgreSQL (WASM) persisted in <dir> (local development).
  * - `pglite://memory` -> in-memory embedded PostgreSQL (tests).
  */
-export async function connectDatabase(url: string): Promise<DatabaseHandle> {
+export interface ConnectOptions {
+  /** TLS to PostgreSQL. Ignored for pglite. Default: disable. */
+  ssl?: 'disable' | 'require' | 'verify';
+  /** Attempts to reach PostgreSQL before giving up (a hosted database may still be waking up). */
+  retries?: number;
+  poolMax?: number;
+}
+
+/** Host/database part of a URL with the user name and password removed, safe for logs. */
+export function describeDatabaseUrl(url: string) {
+  if (url.startsWith('pglite://')) return url;
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.hostname}${u.port ? ':' + u.port : ''}${u.pathname}`;
+  } catch {
+    return url.split('://')[0] + '://(unparseable URL)';
+  }
+}
+
+export async function connectDatabase(url: string, opts: ConnectOptions = {}): Promise<DatabaseHandle> {
   if (url.startsWith('pglite://')) {
     const target = url.slice('pglite://'.length);
     const { PGlite } = await import('@electric-sql/pglite');
@@ -47,7 +66,32 @@ export async function connectDatabase(url: string): Promise<DatabaseHandle> {
     const { Pool } = await import('pg');
     const { drizzle } = await import('drizzle-orm/node-postgres');
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
-    const pool = new Pool({ connectionString: url, max: 10 });
+    const ssl = opts.ssl ?? 'disable';
+    const pool = new Pool({
+      connectionString: url,
+      max: opts.poolMax ?? 10,
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 30_000,
+      ssl: ssl === 'disable' ? undefined : { rejectUnauthorized: ssl === 'verify' },
+    });
+    // An idle client losing its connection (database restart, network blip) must not crash the server.
+    pool.on('error', (err) => console.error(`[database] idle connection error: ${err.message}`));
+    const attempts = Math.max(1, opts.retries ?? 5);
+    for (let i = 1; ; i++) {
+      try {
+        const c = await pool.connect();
+        c.release();
+        break;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message.replace(url, '(DATABASE_URL)') : String(err);
+        if (i >= attempts) {
+          await pool.end().catch(() => undefined);
+          throw new Error(`Cannot connect to the database at ${describeDatabaseUrl(url)} after ${attempts} attempt(s): ${reason}`);
+        }
+        console.error(`[database] connection attempt ${i}/${attempts} failed (${reason}); retrying...`);
+        await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** (i - 1), 8000)));
+      }
+    }
     const db = drizzle(pool, { schema });
     return {
       db: db as unknown as Database,

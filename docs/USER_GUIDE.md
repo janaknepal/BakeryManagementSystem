@@ -15,7 +15,7 @@ message, *Invalid Employee ID/username or password*. After 5 wrong attempts the 
 you get an alert. If you are inactive for 15 minutes you are signed out automatically, and every sign-in ends after
 12 hours. Use the profile menu → **Sign out** on shared computers.
 
-**First day:** change the starting password. Go to *Settings & security → Staff → (you) → Edit → Reset password*.
+**First day:** change the starting password: tap your name (top right) → **Change password**.
 
 ### The dashboard
 
@@ -115,7 +115,7 @@ The 🔔 bell shows alerts: failed sign-in attempts on your account, locked acco
 3. Type your password. Tap **Show** if you want to check it. A *Caps Lock is on* warning appears if needed.
 4. Tap **Sign in**. The till opens for your shop.
 
-Keep your password to yourself. Never write it on the counter. If you forget it, ask the owner to reset it.
+Keep your password to yourself. Never write it on the counter. To change it, tap your name (top right) → **Change password**. If you forget it, ask the owner to reset it.
 
 You are signed out after 15 minutes without activity and at the end of the shift (12 hours).
 Use the profile menu → **Sign out** when you leave the counter. Signing in as someone else on the same computer
@@ -126,7 +126,8 @@ ends the previous person's session.
 1. Tap products to add them, or type or scan a barcode in the search box and press Enter. Each tile shows how many are left at your shop; sold-out items cannot be added.
 2. In the cart, use **−** / **+** to change quantities, or **Discount** on a line (cashier discounts are limited to the percentage the owner allows).
 3. Optional: type the customer's phone to attach the sale to them, or add a new customer.
-4. Tap **Charge**. Choose **Cash** (quick-amount buttons show the change), **Card**, **Wallet** or **Bank transfer**, or split between them. Enter the card or wallet reference if there is one.
+4. Tap **Charge**. Choose **Cash** (quick-amount buttons show the change), **eSewa**, **Khalti**, **Card**, **Bank transfer** or **Other wallet**, or split between them.
+   For anything except cash, first check that the payment really arrived (the eSewa / Khalti app, the card slip, the bank alert), then type its **Transaction ID**. **Complete sale** stays disabled until you do. The system records what you confirmed; it does not contact eSewa, Khalti or the bank itself.
 5. Tap **Complete sale**. The receipt appears; tap **Print receipt**.
 
 If the internet drops while completing a sale, just tap **Complete sale** again when it is back.

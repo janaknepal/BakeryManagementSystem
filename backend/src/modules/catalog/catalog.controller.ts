@@ -8,6 +8,13 @@ const sku = z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,40}$/, '2-40 let
 const unit = z.enum(['PCS', 'GRAM', 'ML']);
 // Base shapes have no defaults: zod applies defaults even inside .partial(), which would make
 // a PATCH silently reset fields. Defaults are added only to the create schemas.
+/** Product photo: https:// URL or a site-relative path. An empty string clears it (null). */
+const imageUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === '' || /^https:\/\/[^\s"'<>]+$/i.test(v) || /^\/(?!\/)[^\s"'<>]*$/.test(v), 'Use an https:// address or a path starting with /')
+  .transform((v) => (v === '' ? null : v));
 const productBase = z.object({
   sku,
   name: z.string().trim().min(1).max(120),
@@ -16,6 +23,7 @@ const productBase = z.object({
   sellingPrice: zMoney,
   taxRateBp: z.number().int().min(0).max(10000),
   barcode: zOptText(64),
+  imageUrl: imageUrl.optional(),
   shelfLifeHours: z.number().int().min(1).max(24 * 365).optional(),
   isActive: z.boolean().optional(),
 });

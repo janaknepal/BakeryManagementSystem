@@ -7,7 +7,7 @@ import { LoginPage } from '../pages/LoginPage';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const cashierMe = {
-  user: { id: 'u2', employeeId: 'EMP002', username: 'cashier1', fullName: 'Branch Cashier', role: 'CASHIER' },
+  user: { id: 'u2', employeeId: 'EMP002', username: 'cashier', fullName: 'Branch Cashier', role: 'CASHIER' },
   sessionId: 's1',
   outlets: [{ id: 'o2', code: 'SO1', name: 'City Branch', type: 'SECONDARY' }],
 };

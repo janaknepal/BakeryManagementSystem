@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import { CONFIG, type AppConfig } from '../../config';
 import { DB, type Database } from '../../db/client';
 import { outlets, sessions, userOutlets, users } from '../../db/schema';
 import { Actor, assertOwner } from '../../common/actor';
 import { audit, notifyUser } from '../../common/audit';
-import { dummyVerify, hashToken, newToken, verifySecret } from '../../common/crypto';
-import { forbidden, notFound, unauthorized } from '../../common/errors';
+import { dummyVerify, hashToken, newToken } from '../../common/crypto';
+import { PASSWORDS, Passwords } from '../../common/passwords';
+import { badRequest, forbidden, notFound, unauthorized } from '../../common/errors';
 import { RateLimiter } from '../../common/rate-limiter';
 
 const MAX_FAILED_LOGINS = 5;
@@ -25,6 +26,7 @@ export class AuthService {
   constructor(
     @Inject(DB) private readonly db: Database,
     @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(PASSWORDS) private readonly passwords: Passwords,
     private readonly limiter: RateLimiter,
   ) {}
 
@@ -58,7 +60,7 @@ export class AuthService {
       throw forbidden(`Account locked after repeated failed attempts. Try again after ${user.lockedUntil.toISOString()}.`, 'ACCOUNT_LOCKED');
     }
 
-    if (!(await verifySecret(user.passwordHash, password))) {
+    if (!(await this.passwords.verify(user.passwordHash, password))) {
       const failed = user.failedLoginCount + 1;
       const lock = failed >= MAX_FAILED_LOGINS;
       await this.db
@@ -96,6 +98,22 @@ export class AuthService {
       const session = await this.createSession(tx, { userId: user.id, outletId, ip });
       await audit(tx, { userId: user.id, ip }, { action: 'LOGIN', entityType: 'session', entityId: session.sessionId, outletId });
       return { ...session, user: { id: user.id, employeeId: user.employeeId, username: user.username, fullName: user.fullName, role: user.role } };
+    });
+  }
+
+  async changeOwnPassword(actor: Actor, currentPassword: string, newPassword: string) {
+    this.limiter.hit(`password-change:${actor.userId}`, 5, 60_000);
+    const [user] = await this.db.select().from(users).where(eq(users.id, actor.userId));
+    if (!user?.passwordHash || !(await this.passwords.verify(user.passwordHash, currentPassword))) {
+      await audit(this.db, actor, { action: 'PASSWORD_CHANGE_FAILED', entityType: 'user', entityId: actor.userId });
+      throw unauthorized('Your current password is not correct.', 'INVALID_CREDENTIALS');
+    }
+    if (currentPassword === newPassword) throw badRequest('Choose a password different from the current one.');
+    const passwordHash = await this.passwords.encode(newPassword);
+    await this.db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash, failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, actor.userId));
+      await tx.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, actor.userId), isNull(sessions.revokedAt), ne(sessions.id, actor.sessionId)));
+      await audit(tx, actor, { action: 'PASSWORD_CHANGED', entityType: 'user', entityId: actor.userId });
     });
   }
 
